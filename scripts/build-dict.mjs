@@ -21,6 +21,7 @@ const SOURCES = [
   { dir: path.join(ROOT, 'data', 'imported'), label: 'imported' },
 ];
 const OUT_FILE = path.join(ROOT, 'src', 'data', 'dict.zh.json');
+const STATS_FILE = path.join(ROOT, 'src', 'data', 'dict-stats.json');
 
 const LEVELS = ['basic', 'cet4', 'cet6', 'ielts', 'gre'];
 const MAX_GLOSS_CHARS = 14;
@@ -173,6 +174,12 @@ async function main() {
   const senses = await checkSenses(heads);
 
   await writeFile(OUT_FILE, `${JSON.stringify(entries, null, 0)}\n`, 'utf8');
+  // 设置页只要总数与分档计数：单独产一个小文件，省得把整份词表再打进 options.js（#5）。
+  await writeFile(
+    STATS_FILE,
+    `${JSON.stringify({ total: entries.length, byLevel: byLevel }, null, 2)}\n`,
+    'utf8',
+  );
 
   const altForms = entries.reduce((sum, entry) => sum + (entry.alt?.length ?? 0), 0);
   console.log(`✓ 合并 ${entries.length} 条词条 → ${path.relative(ROOT, OUT_FILE)}`);

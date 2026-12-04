@@ -14,10 +14,19 @@ wordmark-v*.zip
 .tmp-shots/
 .tmp-probe/
 .tmp-probe/teacher-key
+.venv-sense/
 
-# 打分器与训练产物：大二进制不进仓库（见 .scratch/context-aware-glosses/spec.md）
+# 原型权重/训练产物：大二进制不进仓库（见 docs/adr/0001 与 spec #17）
 prototype/mt-align/xenc/*.safetensors
 prototype/mt-align/xenc/*.npz
 prototype/mt-align/adapters/
 prototype/mt-align/adapters-v2/
 **/__pycache__/
+
+# 伴随服务：只留版本化的适配器文件；全量模型副本与其它大二进制不进仓库
+tools/sense-server/*.safetensors
+!tools/sense-server/adapter-v1.safetensors
+!tools/sense-server/adapter-v2.safetensors
+tools/sense-server/*.npz
+tools/sense-server/weights/
+data/eval/cache/

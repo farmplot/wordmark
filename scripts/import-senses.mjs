@@ -1,7 +1,7 @@
 /**
  * 从上游词库恢复「一个词多个义项」→ `data/senses/<难度>.json`。
  *
- * 打分服务（`tools/sense-server`，目前还在 `prototype/mt-align/xenc/serve.py`）要用它做
+ * 打分服务（`tools/sense-server/serve.py`）要用它做
  * 「义项选择题」，所以这份表是那条通路的**必需输入**，必须以源数据的身份入库：
  * 生成器需要一份外部 TypeWords 克隆，但产物入库之后 `git clone` 就能重建整条链路。
  *

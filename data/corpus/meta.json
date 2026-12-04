@@ -1,0 +1,30 @@
+{
+  "generatedAt": "2026-12-03T11:13:24.285Z",
+  "wordsTotal": 4842,
+  "cet4Total": 2977,
+  "corpusRows": 24016,
+  "sources": {
+    "real:greatwork.html": "paulgraham.com/greatwork.html（作者公开博客）",
+    "real:samaltman.html": "blog.samaltman.com/how-to-be-successful（作者公开博客）",
+    "real:danluu.html": "danluu.com/why-benchmark/（作者公开博客）",
+    "real:i21st:*": "21英语网 www.i21st.cn/article/{story,shuangyu}（双语新闻，学习用途转载）",
+    "real:chinadaily:*": "chinadaily.com.cn world/china/opinion/business 频道（英文新闻）",
+    "dict": "KyleBing/english-vocabulary，BSD-3-Clause，full_line_jsonl/sentence/正序/四级.jsonl",
+    "dict:高中/考研/六级": "同上仓库高中/考研/六级例句文件，按本词表过滤后存为 dict-extra.jsonl"
+  },
+  "densityTarget": {
+    "per100Words": "3-5",
+    "minOccurrencesPerWord": 3
+  },
+  "coverage": {
+    "coveredWords": 2889,
+    "gapWords": 88,
+    "densityBandRows": 981,
+    "wordOccurrences": {
+      "min": 1,
+      "median": 6,
+      "max": 188
+    }
+  },
+  "gapNextStep": "剩余 88 个缺口词（多为 ankle/bacon 等具体名词，新闻语料罕见）：对 gap.jsonl 接入 LLM 造句后并入 corpus.jsonl（source=generated），重跑本脚本刷新统计。真实新闻句无成对译文；i21st 双语页的中文对照在抓取时未保留，如需可扩展抓取器回填。"
+}
