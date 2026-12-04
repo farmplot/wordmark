@@ -23,7 +23,7 @@ import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 from mlx.optimizers import AdamW
-from mlx.utils import tree_flatten
+from mlx.utils import tree_flatten, tree_unflatten
 from mlx_lm import load
 from mlx_lm.tuner.utils import linear_to_lora_layers
 
@@ -87,9 +87,12 @@ def main() -> int:
 
     # 输出路径可指定：不同数据集（v2 单句 / v3 带上下文）的适配器不能互相覆盖
     out_path = "prototype/mt-align/xenc/scorer.safetensors"
+    model_id = MODEL_ID
     for arg in sys.argv:
         if arg.startswith("--out="):
             out_path = arg.split("=", 1)[1]
+        elif arg.startswith("--model="):
+            model_id = arg.split("=", 1)[1]
 
     items = []
     with open(data, encoding="utf-8") as handle:
@@ -103,8 +106,8 @@ def main() -> int:
         cap = int(argv[4])
         train, valid = train[:cap], valid[:cap]
 
-    print(f"加载 {MODEL_ID}：train {len(train)} / valid {len(valid)}", flush=True)
-    model, tokenizer = load(MODEL_ID)
+    print(f"加载 {model_id}：train {len(train)} / valid {len(valid)}", flush=True)
+    model, tokenizer = load(model_id)
     model = dequantize_to_bf16(model)  # 4bit 权重无法求梯度，反量化成 bf16
     model.freeze()
     linear_to_lora_layers(model.model, lora_layers, {"rank": 8, "scale": 20.0, "dropout": 0.0})
@@ -181,7 +184,8 @@ def dequantize_to_bf16(model):
         if bias is not None:
             linear.bias = bias.astype(mx.bfloat16)
         replacements[path] = linear
-    model.update_modules(replacements, strict=False)
+    # update_modules 只认嵌套树形 dict;平铺的 'a.b.c' 键会被静默忽略（strict=False）
+    model.update_modules(tree_unflatten(list(replacements.items())), strict=False)
     remaining = [p for p, m in model.named_modules() if isinstance(m, mxnn.QuantizedLinear)]
     if remaining:
         raise SystemExit(f"反量化没覆盖全，仍有 {len(remaining)} 个量化层：{remaining[:3]}")

@@ -456,8 +456,9 @@ Mac 上实现后，连这个障碍也绕开了。当初准备的反向隧道步�
   `SensePicker` 已经是注入接口，换实现不用动流水线；但 0.5B 的转换与体积没试过。
   另外若要大批次吞吐，得先把训练改成**定宽填充**（见上文「必须逐题前向」）。
 
-## 本地推理服务（`xenc/serve.py`）
+## 本地推理服务（已搬到 `tools/sense-server/serve.py`）
 
+打分器已作为自托管伴随服务搬出原型目录；下面的实测记录仍适用于它。
 把打分器包成 HTTP：content script 拿到句子里的生词后，把它发过来，
 拿回「哪个义项最合语境」，再异步替换掉那条字典义。
 
@@ -486,8 +487,8 @@ GET  /health  →  {"ok": true, "adapter": "…", "multiSenseWords": 2413, "maxI
 
 ```bash
 export HF_HOME=$PWD/.tmp-probe/hf HF_HUB_DISABLE_XET=1 HF_HUB_OFFLINE=1
-.tmp-probe/venv/bin/python prototype/mt-align/xenc/serve.py --self-test        # 不起 HTTP，跑内置样例
-.tmp-probe/venv/bin/python prototype/mt-align/xenc/serve.py --port=8317       # 起服务
+.tmp-probe/venv/bin/python tools/sense-server/serve.py --self-test        # 不起 HTTP，跑内置样例
+.tmp-probe/venv/bin/python tools/sense-server/serve.py --port=8317       # 起服务
 curl -s localhost:8317/health
 ```
 
