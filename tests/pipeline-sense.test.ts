@@ -29,6 +29,7 @@ interface HarnessOptions {
 function harness(options: HarnessOptions = {}) {
   const settings: Settings = {
     ...DEFAULT_SETTINGS,
+    densityPer100: 100,
     ...options.overrides,
     sense: senseSettings(options.sensePatch),
   };

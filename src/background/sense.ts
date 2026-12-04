@@ -8,6 +8,7 @@
  * 这里只做转发与超时，不打算分挑选逻辑——缓存与批次在页内（`core/sense-selector.ts`）。
  */
 
+import { SENSE_PROTOCOL_FIELD, SENSE_PROTOCOL_VERSION } from '../core/sense-selector.js';
 import type { SenseSettings } from '../core/settings.js';
 
 export interface SenseRequestItem {
@@ -45,7 +46,7 @@ export class SenseProxy {
       const response = await this.#fetch(`${settings.endpoint}/select`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ [SENSE_PROTOCOL_FIELD]: SENSE_PROTOCOL_VERSION, items }),
         signal: controller?.signal,
       });
       if (!response.ok) return null;

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SenseProxy } from '../src/background/sense.js';
+import { SENSE_PROTOCOL_FIELD, SENSE_PROTOCOL_VERSION } from '../src/core/sense-selector.js';
 import { DEFAULT_SETTINGS, type SenseSettings } from '../src/core/settings.js';
 
 function settings(patch: Partial<SenseSettings> = {}): SenseSettings {
@@ -42,7 +43,10 @@ describe('SenseProxy（service worker 侧的转发）', () => {
 
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('http://127.0.0.1:8317/select');
-    expect(JSON.parse(String(init.body))).toEqual({ items: ITEMS });
+    expect(JSON.parse(String(init.body))).toEqual({
+      [SENSE_PROTOCOL_FIELD]: SENSE_PROTOCOL_VERSION,
+      items: ITEMS,
+    });
   });
 
   it('HTTP 错误、非法 JSON、网络异常都返回 null（页面保持词典义）', async () => {

@@ -238,6 +238,26 @@ async function listTargets() {
   return response.json();
 }
 
+/** 按 manifest 名认自己的扩展——浏览器里可能同时装着别的扩展。 */
+async function findWordmarkWorker() {
+  const targets = (await listTargets()).filter(
+    (t) => t.type === 'service_worker' && t.url.startsWith('chrome-extension://'),
+  );
+  for (const target of targets) {
+    try {
+      const cdp = await Cdp.connect(target.webSocketDebuggerUrl);
+      const name = await cdp.evaluate(`chrome.runtime.getManifest().name`);
+      cdp.close();
+      if (typeof name === 'string' && name.includes('wordmark')) {
+        return { id: new URL(target.url).host, ws: target.webSocketDebuggerUrl };
+      }
+    } catch {
+      // 别的扩展的 worker 可能拒绝求值，跳过
+    }
+  }
+  return null;
+}
+
 /**
  * 浏览器级 CDP：只有它才能做目标管理（新建 / 激活 / 关闭窗口里的标签）。
  * 页面级会话发不了 Target.* 域的命令。
@@ -263,6 +283,24 @@ async function openPage(browser, url, { newWindow = false } = {}) {
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
   return { cdp, targetId };
+}
+
+/** 让扩展自己开页面：Chrome 157 的 headless 拒绝外部导航到 chrome-extension://。 */
+async function openExtensionTab(browser, workerWsUrl, url) {
+  const worker = await Cdp.connect(workerWsUrl);
+  await worker.send('Runtime.enable');
+  await worker.evaluate(`chrome.tabs.create({ url: ${JSON.stringify(url)} })`);
+  const deadline = Date.now() + 10_000;
+  let target = null;
+  while (Date.now() < deadline && target === null) {
+    target = (await listTargets()).find((t) => t.type === 'page' && t.url === url) ?? null;
+    if (target === null) await sleep(100);
+  }
+  if (target === null) throw new Error(`扩展没有打开页面：${url}`);
+  const cdp = await Cdp.connect(target.webSocketDebuggerUrl);
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  return { cdp, targetId: target.id };
 }
 
 async function closeTarget(browser, targetId) {
@@ -450,13 +488,13 @@ async function main() {
   try {
     // 扩展 ID 从 service worker 目标里拿——这是 MV3 运行时才有的信息
     const deadline = Date.now() + 20_000;
-    let extensionId = null;
-    while (Date.now() < deadline && extensionId === null) {
-      const targets = await listTargets();
-      const worker = targets.find((t) => t.type === 'service_worker' && t.url.startsWith('chrome-extension://'));
-      if (worker) extensionId = new URL(worker.url).host;
-      else await sleep(300);
+    let workerInfo = null;
+    while (Date.now() < deadline && workerInfo === null) {
+      workerInfo = await findWordmarkWorker();
+      if (workerInfo === null) await sleep(300);
     }
+    const extensionId = workerInfo?.id ?? null;
+    const workerWsUrl = workerInfo?.ws ?? null;
     check('MV3 service worker 已注册', extensionId !== null, extensionId ?? '未找到');
     if (extensionId === null) throw new Error('扩展没有加载，后续验证无法进行');
 
@@ -478,12 +516,12 @@ async function main() {
     // 所以这里把 popup 建在同一个窗口里，再把文章页激活，然后 reload 让
     // popup 的 main() 在「文章页是活动标签」的状态下重新跑一遍。
     console.log('\n[2] 扩展弹窗 popup.html');
-    const popup = await openPage(browser, 'about:blank');
+    const popup = await openExtensionTab(browser, workerWsUrl, `chrome-extension://${extensionId}/popup.html`);
     await browser.send('Target.activateTarget', { targetId });
-    await popup.cdp.send('Page.navigate', { url: `chrome-extension://${extensionId}/popup.html` });
-    await popup.cdp.waitFor(`document.readyState === 'complete'`, { label: '弹窗加载完成' });
-    await popup.cdp.send('Page.reload');
-    await sleep(500);
+    await popup.cdp.waitFor(`typeof chrome?.tabs?.query === 'function'`, {
+      label: '弹窗扩展上下文就绪',
+      timeoutMs: 10_000,
+    });
     const popupDiag = await popup.cdp.evaluate(`(async () => {
       const active = await chrome.tabs.query({ active: true, currentWindow: true });
       const all = await chrome.tabs.query({});
@@ -597,13 +635,14 @@ async function main() {
 
     // 设置页
     console.log('\n[3] 设置页 options.html');
-    const options = await openPage(browser, 'about:blank');
+    const options = await openExtensionTab(browser, workerWsUrl, `chrome-extension://${extensionId}/options.html`);
     const optionsInfo = await shootExtensionPage(options.cdp, `chrome-extension://${extensionId}/options.html`, {
       width: 920,
       height: 1400,
       file: '06-options.png',
       ready: `document.getElementById('dict-total')?.textContent !== '–'`,
       label: '设置页',
+      navigate: false,
     });
     const dictStats = await options.cdp.evaluate(`(() => ({
       total: document.getElementById('dict-total').textContent,

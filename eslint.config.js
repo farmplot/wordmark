@@ -12,6 +12,7 @@ export default tseslint.config(
       // 外部参考仓库与抓取缓存：里面是别人的构建产物，不该被本项目的规则扫
       '.tmp-ref/**',
       '.tmp-articles/**',
+      '.scratch/**',
       // 一次性的草稿区（探针脚本、模型权重、缓存、截图）
       '.tmp-probe/**',
       '.tmp-shots/**',

@@ -1,7 +1,7 @@
 /**
  * 语境义挑选客户端：把「句子 + 生词」发给本机打分服务，拿回最合语境的义项。
  *
- * 服务端就是 `prototype/mt-align/xenc/serve.py`（0.5B 判别式打分器，留出集 71.8%）。
+ * 服务端是 `tools/sense-server/serve.py`（0.5B 判别式打分器，留出集 71.8%）。
  * 义项表放在服务端，所以这里只发**句子 + 单词**，扩展不需要打包 229K 的义项数据。
  *
  * 三条硬性约定：
@@ -13,6 +13,16 @@
 
 import { LruCache } from './lru.js';
 import type { SenseSettings } from './settings.js';
+
+/**
+ * 扩展与服务之间的协议版本。服务端在 /select 的响应里回同样的号；
+ * 对不上就当作这次没拿到，静默保持词典义——版本不匹配时结果不可信，
+ * 给出一个「看起来对」的义项比不给更糟。
+ */
+export const SENSE_PROTOCOL_VERSION = 1;
+
+/** 请求体里携带的版本字段，扩展与服务两端共用同一个名字。 */
+export const SENSE_PROTOCOL_FIELD = 'protocolVersion';
 
 /** 一个待决策点：某个句子里出现的某个生词。 */
 export interface SenseCandidate {
@@ -181,6 +191,10 @@ export class SenseSelector implements SensePicker {
   ): Promise<Map<string, SensePick | null> | null> {
     const payload = await this.#request(settings.endpoint, items, settings.timeoutMs);
     if (payload === null) return null;
+    // 版本对不上：整批当作没拿到，既不解析结果也不缓存。
+    if ((payload as Record<string, unknown> | null)?.[SENSE_PROTOCOL_FIELD] !== SENSE_PROTOCOL_VERSION) {
+      return null;
+    }
     const results = (payload as { results?: unknown } | null)?.results;
     if (!Array.isArray(results)) return null;
 
@@ -211,6 +225,7 @@ function directRequest(fetchImpl?: typeof fetch): SenseRequestFn {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
+          [SENSE_PROTOCOL_FIELD]: SENSE_PROTOCOL_VERSION,
           items: items.map((item) => ({ id: item.id, sentence: item.sentence, word: item.word })),
         }),
         signal: timeoutSignal(timeoutMs),

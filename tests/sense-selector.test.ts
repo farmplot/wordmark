@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SenseSelector, type SenseCandidate } from '../src/core/sense-selector.js';
+import {
+  SENSE_PROTOCOL_FIELD,
+  SENSE_PROTOCOL_VERSION,
+  SenseSelector,
+  type SenseCandidate,
+} from '../src/core/sense-selector.js';
 import {
   DEFAULT_SETTINGS,
   isLocalEndpointHost,
@@ -26,6 +31,7 @@ const CANDIDATE: SenseCandidate = {
 };
 
 const OK_PAYLOAD = {
+  [SENSE_PROTOCOL_FIELD]: SENSE_PROTOCOL_VERSION,
   results: [
     {
       id: 'a',
@@ -72,13 +78,40 @@ describe('语境义客户端：绝不打扰正文', () => {
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('http://127.0.0.1:8317/select');
     expect(JSON.parse(String(init.body))).toEqual({
+      [SENSE_PROTOCOL_FIELD]: SENSE_PROTOCOL_VERSION,
       items: [{ id: 'a', sentence: CANDIDATE.sentence, word: 'engine' }],
     });
   });
 
+  it('协议版本对不上时静默回退，且不缓存这次结果', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({
+        [SENSE_PROTOCOL_FIELD]: SENSE_PROTOCOL_VERSION + 1,
+        results: [{ id: 'a', index: 1, selected: '错误的义项' }],
+      }),
+    );
+    const selector = new SenseSelector({
+      settings: () => senseSettings(),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect((await selector.pick([CANDIDATE])).size).toBe(0);
+    expect(selector.cached('engine', CANDIDATE.sentence)).toBeUndefined();
+  });
+
+  it('响应缺协议版本时也当作没拿到', async () => {
+    const selector = new SenseSelector({
+      settings: () => senseSettings(),
+      fetchImpl: (async () => jsonResponse({ results: [] })) as unknown as typeof fetch,
+    });
+    expect((await selector.pick([CANDIDATE])).size).toBe(0);
+  });
+
   it('服务端 index: -1（词没得选）不算结果，但会被缓存成否定结果', async () => {
     const fetchImpl = vi.fn(async () =>
-      jsonResponse({ results: [{ id: 'a', index: -1, reason: 'single-sense' }] }),
+      jsonResponse({
+        [SENSE_PROTOCOL_FIELD]: SENSE_PROTOCOL_VERSION,
+        results: [{ id: 'a', index: -1, reason: 'single-sense' }],
+      }),
     );
     const selector = new SenseSelector({
       settings: () => senseSettings(),
@@ -140,7 +173,7 @@ describe('语境义客户端：绝不打扰正文', () => {
     const fetchImpl = vi.fn(async (_url: string, _init: RequestInit) => {
       requestCount += 1;
       if (requestCount === 1) throw new Error('timeout');
-      return jsonResponse({ results: [] });
+      return jsonResponse({ [SENSE_PROTOCOL_FIELD]: SENSE_PROTOCOL_VERSION, results: [] });
     });
     const selector = new SenseSelector({
       settings: () => senseSettings({ maxPerPage: 40 }),

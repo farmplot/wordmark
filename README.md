@@ -11,7 +11,8 @@ Field notes show ephemeral（转瞬即逝的） patterns across biodiversity（�
 ```
 
 * 原文一个字符都不改，只在词后追加释义；关掉开关即可完整还原。
-* 默认**纯离线**：3,039 条内置词表，不发任何网络请求。
+* 默认**离线**：3,039 条内置词表，不发任何网络请求。两项可选增强（在线查词、语境义挑选）都默认关闭，
+  由用户显式开启；开启语境义后也只把**含生词的那一句**发往本机/局域网，绝不发往公网。
 * 中文释义带 `user-select: none`，选中复制正文时只会带走英文原文。
 * 点击中文部分 = 「我认识这个词」，立即从本页和以后的所有页面移除。
 
@@ -23,6 +24,7 @@ Field notes show ephemeral（转瞬即逝的） patterns across biodiversity（�
 - [使用](#使用)
 - [设置](#设置)
 - [在线释义与隐私](#在线释义与隐私)
+- [语境义挑选](#语境义挑选)
 - [词典数据](#词典数据)
 - [架构](#架构)
 - [开发](#开发)
@@ -61,13 +63,13 @@ npm run check     # 词典合并 → 类型检查 → lint → 单测 → 构建
 | 正常阅读 | 正文里的生词后自动出现中文释义 |
 | 点击中文释义 | 标记为「已知词」，本页立即移除，之后不再标注 |
 | 点扩展图标 | 查看本页标注数量，切换本站开关、调整生词线 |
-| 打开设置页 | 已知词表、站点规则、在线兜底、导入导出 |
+| 打开设置页 | 已知词表、站点规则、在线兜底、语境义挑选、导入导出 |
 
 标记过的词会写进已知词表，可以在设置页里按词删除，也可以整表清空。
 
 ## 设置
 
-设置页按「标注行为 / 在线释义 / 已知词表 / 站点规则 / 数据与隐私」分组，几个关键项：
+设置页按「标注行为 / 在线释义 / 语境义挑选 / 已知词表 / 站点规则 / 数据与隐私」分组，几个关键项：
 
 | 设置 | 默认 | 说明 |
 | --- | --- | --- |
@@ -95,6 +97,23 @@ npm run check     # 词典合并 → 类型检查 → lint → 单测 → 构建
   并在设置页点「授予权限」单独授权该域名（`optional_host_permissions`，不是安装时全量授权）。
 * 第三方返回的文本按**不可信数据**处理：先清洗（去标签、去控制字符、限长、必须含中文），
   再用 `textContent` 写入 DOM，永远不会被当成 HTML 解析。
+
+### 语境义挑选（可选）
+
+词典给的是默认义项，不一定是这一句里的意思：`engine` 在「…both the engine and the rudder of great work.」
+里是「驱动力」，不是「发动机」。开启后，扩展把**含生词的那一句 + 该词**发给一个由你自己在本机运行的
+打分服务，在已有的几个义项里挑一个，原地换掉词典义；**换不掉就保持原样**，不报错、不打断阅读。
+
+- **默认关闭**。开启后才会发出句子，且只发往你配置的本机/局域网端点，绝不发往公网——
+  校验落在设置收敛层，导入一份配置 JSON 也绕不开。
+- 只发句子和词，不发页面正文、URL、浏览记录。正文里的语境义与词典义**外观完全一致**；
+  「有没有生效」在弹窗里看（本页替换了几处 + 服务是否可达）。
+- 同一个词在一页里的两处各自判断、各自替换；「已认识」仍按词元生效。
+- 协议带版本号，对不上就静默回退；服务没起、超时、词不在义项表里都只是「这次没拿到」。
+
+自托管服务的装依赖、下模型、启动与自检见 [`tools/sense-server/README.md`](tools/sense-server/README.md)
+（只支持 Apple Silicon）。端点可改端口；跨机器建议用 `ssh -L` 隧道映射到 `127.0.0.1`，
+这样连局域网白名单都不用开。host 权限按 origin 单独申请，不是安装时全量授权。
 
 wordmark 不收集任何遥测数据，没有分析脚本，没有远程配置。
 
@@ -171,6 +190,8 @@ src/
 │   ├── settings.ts       设置模型 + 校验收敛 + 存储（无 chrome 时退化为内存）
 │   ├── messages.ts       content ↔ service worker 的消息协议
 │   ├── lru.ts            LRU 缓存
+│   ├── sentence.ts       保留偏移的切句（评测台复用同一份源码）
+│   ├── sense-selector.ts 语境义挑选：分片、缓存、绝不抛错、协议版本校验
 │   └── types.ts          共享类型
 ├── dict/                 可插拔词典
 │   ├── offline.ts        内置词表 provider（同步命中快路径）
@@ -178,15 +199,19 @@ src/
 │   └── registry.ts       编排：候选词元 → 本地 → 远程 → 正负缓存
 ├── content/              页面侧
 │   ├── dom-walker.ts     找出值得标注的文本节点（跳过代码块/表单/隐藏区）
-│   ├── gloss-renderer.ts 就地插入释义，并支持精确回滚
+│   ├── gloss-renderer.ts 就地插入释义，按处更新，并支持精确回滚
 │   ├── observer.ts       MutationObserver 增量处理动态内容
-│   ├── pipeline.ts       批处理流水线（可在 jsdom 下单测）
+│   ├── sentence-context.ts 取含生词的那一句，排除自己插入的释义
+│   ├── pipeline.ts       批处理流水线（三阶段：算句子 → 渲染 → 回填）
 │   ├── index.ts          接线：设置、生命周期、点击与消息
 │   └── styles.css        声明式注入的样式（兼容严格 CSP）
-├── background/index.ts   MV3 service worker：在线查询、缓存、限流、持久化
-├── popup/                弹窗：本页统计与快捷开关
+├── background/           MV3 service worker：在线查询、缓存、限流、语境义转发
+├── popup/                弹窗：本页统计、语境义状态与快捷开关
 ├── options/              设置页
+├── data/                 词典数据（dict.zh.json）与多义项源数据（senses/cet4.json）
 └── manifest.json         MV3 manifest（版本号从 package.json 注入）
+tools/sense-server/       自托管伴随服务：serve.py + 版本化适配器 + requirements
+data/eval/                人工义项集骨架与落盘缓存（评测台用）
 ```
 
 一次标注的数据流：
@@ -201,7 +226,8 @@ DOM 文本节点
         ├─ 未命中 → 消息转发 service worker → 在线接口（可选、限流、持久缓存）
         └─ 正 / 负结果都进 LRU，长文不重复查询
   → annotator 决策（难度阈值 + 已知词 + 重复策略 + 单页上限）
-  → GlossRenderer 把文本节点切成 [原文][标注][原文]
+  → GlossRenderer 把文本节点切成 [原文][标注][原文]（词典义先上屏）
+  → 可选：含生词的句子 → service worker → 本机打分服务 → 按处替换那一处释义
   → MutationObserver 接住后续动态内容
 ```
 
@@ -223,7 +249,11 @@ npm run verify:browser # 真 Chromium 加载扩展：截图 + 真实点击 + 19 
 npm run try -- <url>   # 拿一篇真实文章跑一遍，报告覆盖率 / 完整性 / 漏词
 npm run bench      # 固定 6 篇真实文章的对照表（--levels 出密度曲线，--save/--compare 存档对比）
 npm run import:dict -- <源> <难度> <输出> [--common=...]   # 从外部词库导入并分档
-npm run check      # 以上全部串起来，CI 用这一条
+npm run import:senses                                # 从 TypeWords 重建多义项表
+npm run sense:serve                                  # 起本机打分服务（需 mlx，Apple Silicon）
+npm run sense:selftest                               # 打分服务自检
+npm run sense:eval                                   # 语境义评测（默认离线重放）
+npm run check      # 以上核心链路串起来，CI 用这一条
 npm run zip        # 打包成可上传的应用商店 zip
 ```
 
@@ -232,7 +262,7 @@ npm run zip        # 打包成可上传的应用商店 zip
 
 ## 测试与验证
 
-153 个单元 / 集成测试，加上四层产物级验证：
+234 个单元 / 集成测试，加上四层产物级验证：
 
 | 层次 | 内容 |
 | --- | --- |
@@ -243,6 +273,7 @@ npm run zip        # 打包成可上传的应用商店 zip
 | 渲染 | 多处标注的文本拼接、重叠区间防御、`unmarkAll` 精确还原、**重扫后重新标满整页** |
 | 流水线 | jsdom 下跑完整标注链：阈值、已知词、幂等性、单页上限、XSS 回归 |
 | 网络 | 假 fetch 下的成功 / 非 2xx / 超时 / 自定义接口 / 释义清洗 |
+| 语境义 | 按处替换、同词两处不同义项、句子不含已插入释义、失败不落缓存、分片、协议版本静默回退、端点白名单 |
 | 产物 | `validate-dist` 查 manifest 与资源引用；`smoke-dist` 加载真实 bundle |
 | 界面 | `smoke-ui` 真实加载 `options.html` / `popup.html`（连 `<script src>` 一起）：表单回填、条件显示、权限提示、消息字段与通道、无未捕获异常 |
 | 真实文章 | `try-article` / `article-bench` 把构建产物喂给线上文章，见下一节 |
@@ -343,6 +374,25 @@ npm run bench -- --compare=before.json                 # 与基线对比（±pp�
 测试台同时守住两条底线：**完整性**（摘掉释义后六篇正文都逐字还原原文，`[data-wordmark]` 零残留）
 与**稳定性**（六篇全部零未捕获异常，73.8 万字符的《傲慢与偏见》1 秒跑完、jsdom 环境）。
 
+## 语境义评测
+
+```
+npm run sense:eval:init      # 生成 160 条义项级小集骨架（按义项数分层）
+npm run sense:eval:record    # 起本机服务后录制一次响应到 data/eval/cache/（可重复运行）
+npm run sense:eval           # 默认重放缓存，离线出表
+npm run sense:eval -- --save=before.json
+npm run sense:eval -- --compare=before.json
+```
+
+两条硬约束：**评测与生产共用同一份切句**（运行时转译 `src/core/sentence.ts`，不在评测脚本里重写）；
+**默认重放**，网络与模型调用落盘缓存，无网可跑。`data/eval/cache/` 被 `.gitignore` 排除。
+
+小集骨架的 `goldSource` 默认是 `teacher`——teacher 标签只能回答「打分器比首义项好多少」，
+**不能写成准确率**，报告里同时披露 teacher 与方法一致率约 71%、句子边界质量差两条噪声。
+要判断绝对质量，需人工盲标 `gold`（下标或 `"none"`）并把 `goldSource` 改成 `"human"`；
+评测台这时才算 top1/top2，并用配对 bootstrap 给出相对「永远首义项」提升的 95% CI——
+**CI 不含 0 才算过上线门槛**。留出集那个 71.8% 只作相对指标。
+
 ## 真浏览器验证
 
 jsdom 再怎么测，测的也是「我以为的浏览器」。所以另有一条真浏览器链路：
@@ -397,6 +447,10 @@ npm run verify:browser -- --article=<缓存文章文件名>
 * **重扫不能按「节点是不是自己创建的」过滤**：第一次渲染后正文大部分躺在渲染器插入的
   间隙文本节点里，那样过滤会让标注逐次衰减。幂等性应由「标注外壳的后代一律跳过」保证。
 * **在线默认关闭、单词级最小化外发**：隐私优先，且把「会外发」这件事写在设置页上而不是藏在代码里。
+* **语境义只在本机/局域网，且默认关闭**：整句外发是隐私敏感行为；端点校验放在设置收敛层，
+  导入配置也绕不开。正文里不区分语境义与词典义（用户对此无法采取任何行动），
+  「有没有生效」改由弹窗聚合显示。
+* **失败与「没得选」分开**：请求失败不落缓存，否则一次超时会把整批永久禁用。
 * **正负缓存都做**：长文里未收录的词会反复出现，没有负缓存就会反复打在线接口。
 * **难度阈值即「生词线」**：不猜用户会不会，而是让用户按 CET-4/6 → IELTS → GRE 自己调密度。
 * **`knownWords` 放 local 而非 sync**：它会长到几千条，超过 sync 的单键 8KB 配额。
@@ -408,6 +462,10 @@ npm run verify:browser -- --article=<缓存文章文件名>
 * `all_frames: false`：iframe 内的正文不会被标注。
 * 不进入 shadow DOM（Web Component 站点会有遗漏）。
 * 在线接口是机翻质量，长释义会被截断到 24 字；只保证「不影响本地标注」。
+* 语境义只支持 Apple Silicon（mlx），且需要用户自己起服务；437 个没有多义项表的词不会被挑选。
+  真浏览器 + 真模型的端到端链路不在 `npm run check` 里。
+* `data/eval/sense-gold.jsonl` 当前是 teacher 标签骨架，**还不是人工盲标集**；
+  在改成人工标注之前，不能拿它宣称绝对准确率或上线门槛。
 * service worker 会被浏览器随时回收，限流窗口因此是「尽力而为」的。
 
 ## Roadmap
