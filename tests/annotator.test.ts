@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { RepeatTracker, isHardEnough, shouldAnnotate } from '../src/core/annotator.js';
+import {
+  DensityGovernor,
+  RepeatTracker,
+  isHardEnough,
+  isPhrasalVerbUse,
+  shouldAnnotate,
+} from '../src/core/annotator.js';
 import { LEVEL_RANK, LEVELS } from '../src/core/types.js';
 
 describe('isHardEnough', () => {
@@ -71,5 +77,50 @@ describe('RepeatTracker', () => {
     // pipeline 在生成 matches 时就 note，因此同一批里的第二次出现会被挡住。
     tracker.note('child');
     expect(tracker.allows('child')).toBe(false);
+  });
+});
+
+describe('DensityGovernor', () => {
+  it('允许量随候选词推进增长', () => {
+    const governor = new DensityGovernor(4);
+    expect(governor.canAnnotate()).toBe(false);
+    governor.noteWords(100);
+    for (let index = 0; index < 3; index += 1) governor.noteGloss();
+    expect(governor.canAnnotate()).toBe(true);
+    governor.noteGloss();
+    expect(governor.canAnnotate()).toBe(false);
+  });
+
+  it('配额按 floor 计算，不足 100 词不产生名额', () => {
+    const governor = new DensityGovernor(4);
+    governor.noteWords(99);
+    expect(governor.allowance).toBe(3);
+    governor.noteWords(1);
+    expect(governor.allowance).toBe(4);
+  });
+
+  it('reset 清零两侧计数', () => {
+    const governor = new DensityGovernor(4);
+    governor.noteWords(250);
+    governor.noteGloss();
+    governor.reset();
+    expect(governor.allowance).toBe(0);
+    expect(governor.canAnnotate()).toBe(false);
+  });
+});
+
+describe('isPhrasalVerbUse', () => {
+  it('头词加后方 3 词内的小品词判为短语动词', () => {
+    expect(isPhrasalVerbUse('figure', ['it', 'out', 'today'])).toBe(true);
+    expect(isPhrasalVerbUse('give', ['it', 'up', 'now'])).toBe(true);
+    expect(isPhrasalVerbUse('work', ['on', 'this'])).toBe(true);
+  });
+
+  it('小品词距离超过 3 个词不命中', () => {
+    expect(isPhrasalVerbUse('figure', ['and', 'the', 'rest'])).toBe(false);
+  });
+
+  it('非头词永远不命中', () => {
+    expect(isPhrasalVerbUse('ubiquitous', ['out', 'up'])).toBe(false);
   });
 });

@@ -174,6 +174,7 @@ async function rescan(): Promise<void> {
   state.unresolved.clear();
   state.repeat = new RepeatTracker(state.settings.repeatMode);
   pipeline.resetSenseBudget();
+  pipeline.resetDensityBudget();
   state.walker = new DomWalker(document.body ?? document.documentElement);
   startWatcher();
   await scan();
@@ -281,6 +282,7 @@ function applySettingsChange(next: Settings): void {
     next.annotateFrom !== previous.annotateFrom ||
     next.minWordLength !== previous.minWordLength ||
     next.repeatMode !== previous.repeatMode ||
+    next.densityPer100 !== previous.densityPer100 ||
     next.showPos !== previous.showPos ||
     next.glossStyle !== previous.glossStyle ||
     next.maxGlossesPerPage !== previous.maxGlossesPerPage ||

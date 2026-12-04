@@ -45,9 +45,12 @@ async function waitFor(predicate, timeoutMs = 5000) {
 async function main() {
   const code = await readFile(path.join(DIST, 'content.js'), 'utf8');
 
+  // 密度配额(默认 4/100)下,候选词不足 25 个的页面一个名额都没有,
+  // 所以样例必须是足够长的正文,而不是一两句话。
+  const sentence = 'Field notes show ephemeral patterns across biodiversity hotspots.';
   const html = `<!doctype html><html><body>
     <article>
-      <p>Field notes show ephemeral patterns across biodiversity hotspots.</p>
+      ${`<p>${sentence}</p>\n`.repeat(12)}
       <pre><code>ephemeral biodiversity plethora</code></pre>
     </article>
   </body></html>`;
@@ -81,7 +84,7 @@ async function main() {
   check(
     '原始英文词保留在正文里',
     document.body.textContent.includes('ephemeral（转瞬即逝的）'),
-    document.body.textContent.slice(0, 120),
+    '',
   );
   check('根节点挂上启用标记', document.documentElement.classList.contains('wordmark-active'));
   check(

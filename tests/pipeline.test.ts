@@ -12,10 +12,11 @@ const ENTRIES: DictEntry[] = [
   { word: 'child', pos: 'n.', gloss: '孩子', level: 'cet4', alt: ['children'] },
   { word: 'ubiquitous', pos: 'adj.', gloss: '无处不在的', level: 'gre' },
   { word: 'scrutinise', pos: 'v.', gloss: '审查', level: 'ielts' },
+  { word: 'figure', pos: 'n.', gloss: '数字', level: 'cet4' },
 ];
 
 function harness(overrides: Partial<Settings> = {}) {
-  const settings: Settings = { ...DEFAULT_SETTINGS, ...overrides };
+  const settings: Settings = { ...DEFAULT_SETTINGS, densityPer100: 100, ...overrides };
   const registry = new DictionaryRegistry().addLocal(
     new OfflineDictionary({ entries: ENTRIES }),
   );
@@ -230,5 +231,32 @@ describe('AnnotationPipeline 端到端', () => {
     expect(resolveMany).toHaveBeenCalledTimes(1);
     expect(ctx.renderer.count).toBe(3);
     resolveMany.mockRestore();
+  });
+
+  it('密度配额限制每 100 个候选词的标注数', async () => {
+    const ctx = await run(`<p>${'ubiquitous '.repeat(50)}</p>`, {
+      densityPer100: 4,
+      repeatMode: 'all',
+    });
+    expect(ctx.renderer.count).toBe(2);
+  });
+
+  it('配额紧缺时更难的词优先', async () => {
+    const body = `${'<b>child</b> '.repeat(9)}ubiquitous ${'<i>child</i> '.repeat(10)}`;
+    const ctx = await run(`<p>${body}</p>`, { densityPer100: 5, repeatMode: 'all' });
+    expect(ctx.renderer.count).toBe(1);
+    expect(document.body.textContent).toContain('ubiquitous（无处不在的）');
+    expect(document.body.textContent).not.toContain('（孩子）');
+  });
+
+  it('短语动词里的头词不单独标注', async () => {
+    const ctx = await run('<p>you can figure it out today</p>');
+    expect(ctx.renderer.count).toBe(0);
+  });
+
+  it('头词后没有小品词时照常标注', async () => {
+    const ctx = await run('<p>the figure was very large</p>');
+    expect(ctx.renderer.count).toBe(1);
+    expect(document.body.textContent).toContain('figure（数字）');
   });
 });

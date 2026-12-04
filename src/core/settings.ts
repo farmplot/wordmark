@@ -30,7 +30,7 @@ export interface OnlineSettings {
  *
  * 与 `online` 的区别：这里发出去的不是单个单词，而是**整句**——
  * 因为「哪个义项合语境」这件事只有看到句子才能判断。
- * 默认指向本机服务（`prototype/mt-align/xenc/serve.py`），因此数据不出本机；
+ * 默认指向本机服务（`tools/sense-server/serve.py`），因此数据不出本机；
  * 但既然会把句子发到 `endpoint`，就仍然默认关闭，由用户显式打开。
  */
 export interface SenseSettings {
@@ -52,6 +52,8 @@ export interface Settings {
   minWordLength: number;
   /** 同一词元在本页标注一次还是每次都标。 */
   repeatMode: RepeatMode;
+  /** 每 100 个候选词最多标注多少处；语料侧密度目标为 3-5。 */
+  densityPer100: number;
   /** 单页标注数量上限，防止极端页面卡顿。 */
   maxGlossesPerPage: number;
   /** 是否用 MutationObserver 处理无限滚动 / SPA 动态内容。 */
@@ -79,6 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   annotateFrom: 'cet4',
   minWordLength: 3,
   repeatMode: 'first',
+  densityPer100: 4,
   maxGlossesPerPage: 600,
   dynamicContent: true,
   showPos: false,
@@ -228,6 +231,7 @@ export function sanitizeSettings(input: unknown): Settings {
       : DEFAULT_SETTINGS.annotateFrom,
     minWordLength: clampInt(raw['minWordLength'], 1, 12, DEFAULT_SETTINGS.minWordLength),
     repeatMode: oneOf<RepeatMode>(raw['repeatMode'], ['first', 'all'], DEFAULT_SETTINGS.repeatMode),
+    densityPer100: clampInt(raw['densityPer100'], 1, 100, DEFAULT_SETTINGS.densityPer100),
     maxGlossesPerPage: clampInt(
       raw['maxGlossesPerPage'],
       20,

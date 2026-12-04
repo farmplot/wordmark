@@ -12,9 +12,15 @@
  *   本机打分器对一篇文章要几十秒，任何情况下都不能阻塞正文渲染。
  */
 
-import { RepeatTracker, shouldAnnotate } from '../core/annotator.js';
+import {
+  DensityGovernor,
+  RepeatTracker,
+  isPhrasalVerbUse,
+  shouldAnnotate,
+} from '../core/annotator.js';
 import type { SenseCandidate, SensePicker } from '../core/sense-selector.js';
 import type { Settings } from '../core/settings.js';
+import { LEVEL_RANK, type LookupResult } from '../core/types.js';
 import { isCandidateToken, normalizeToken, tokenize, type Token } from '../core/tokenizer.js';
 import type { DictionaryRegistry } from '../dict/registry.js';
 import type { DomWalker } from './dom-walker.js';
@@ -23,6 +29,8 @@ import { BlockIndex } from './sentence-context.js';
 
 /** 每批处理的文本节点数：太大掉帧，太小往返变多。 */
 export const BATCH_SIZE = 120;
+
+const DEFAULT_DENSITY_PER_100 = 4;
 
 export interface PipelineDeps {
   registry: DictionaryRegistry;
@@ -47,6 +55,9 @@ export class AnnotationPipeline {
   #senseUsed = 0;
   /** 本页实际换成语境义的处数，供弹窗回答「有没有生效」。 */
   #contextual = 0;
+  /** 本页密度配额：每 100 个候选词最多标 settings.densityPer100 处。 */
+  #density = new DensityGovernor(DEFAULT_DENSITY_PER_100);
+  #densityPer100 = DEFAULT_DENSITY_PER_100;
   readonly #deps: PipelineDeps;
 
   constructor(deps: PipelineDeps) {
@@ -72,6 +83,11 @@ export class AnnotationPipeline {
   resetSenseBudget(): void {
     this.#senseUsed = 0;
     this.#contextual = 0;
+  }
+
+  /** 全量重扫时清零密度配额（与 RepeatTracker 的重建同节奏）。 */
+  resetDensityBudget(): void {
+    this.#density.reset();
   }
 
   /**
@@ -103,9 +119,15 @@ export class AnnotationPipeline {
 
   async processBatch(batch: readonly Text[]): Promise<void> {
     const settings = this.#deps.settings();
+    this.#syncDensity(settings.densityPer100);
     const walker = this.#deps.walker();
-    const prepared: Array<{ node: Text; tokens: Token[] }> = [];
+    const prepared: Array<{
+      node: Text;
+      cands: Array<{ token: Token; rawIndex: number }>;
+      texts: string[];
+    }> = [];
     const surfaces = new Set<string>();
+    let seenWords = 0;
 
     for (const node of batch) {
       if (!node.isConnected) continue;
@@ -116,15 +138,20 @@ export class AnnotationPipeline {
       // 幂等性由 walker.isTextCandidate 保证：标注外壳带 data-wordmark，
       // 其后代永远不会被再次收集。isOwn 只用于 MutationObserver 过滤自身变更。
       if (!walker.isTextCandidate(node)) continue;
-      const tokens: Token[] = [];
+      const cands: Array<{ token: Token; rawIndex: number }> = [];
+      const texts: string[] = [];
       for (const token of tokenize(node.data)) {
+        const normalized = normalizeToken(token.text);
+        texts.push(normalized);
         if (!isCandidateToken(token.text, { minWordLength: settings.minWordLength })) continue;
-        tokens.push(token);
-        surfaces.add(normalizeToken(token.text));
+        cands.push({ token, rawIndex: texts.length - 1 });
+        surfaces.add(normalized);
+        seenWords += 1;
       }
-      if (tokens.length > 0) prepared.push({ node, tokens });
+      if (cands.length > 0) prepared.push({ node, cands, texts });
     }
     if (prepared.length === 0) return;
+    this.#density.noteWords(seenWords);
 
     const resolved = await this.#deps.registry.resolveMany(surfaces);
     const unresolved = this.#deps.unresolved;
@@ -142,51 +169,73 @@ export class AnnotationPipeline {
     const repeat = this.#deps.repeat();
     let budget = settings.maxGlossesPerPage - this.#deps.renderer.count;
 
-    // 阶段一：决定标什么，并把每处标注的「句子上下文」算出来。
-    // 必须在**任何渲染之前**算完：渲染会往段落里插入中文释义，
-    // 之后再算就会得到 `ubiquitous（无处不在的）` 这种混了中文的上下文。
+    // 阶段一：收集全批候选（渲染前完成，句子上下文不能混入中文释义），
+    // 再按「更难的词优先」排序后受密度配额约束地选取。
+    // 顺序决定名额归属：不加排序时，页面开头的简单词会把名额吃光。
     const blockIndex = new BlockIndex();
-    const planned: Array<{
+    const candidates: Array<{
       node: Text;
-      matches: GlossMatch[];
-      /** 与 `matches` 一一对应；null 表示取不到可用句子。 */
-      sentences: Array<string | null>;
+      token: Token;
+      result: LookupResult;
+      priority: number;
     }> = [];
 
     for (const item of prepared) {
-      if (budget <= 0) break;
-      const matches: GlossMatch[] = [];
-      const sentences: Array<string | null> = [];
-      for (const token of item.tokens) {
-        if (budget <= 0) break;
+      for (const cand of item.cands) {
+        const token = cand.token;
         const result = resolved.get(normalizeToken(token.text));
         if (!result) continue;
         if (!shouldAnnotate(result.lemma, result.level, policy)) continue;
-        if (!repeat.allows(result.lemma)) continue;
-        repeat.note(result.lemma);
-        matches.push({ token, result });
-        sentences.push(blockIndex.sentenceFor(item.node, token.start));
-        budget -= 1;
+        const following = item.texts.slice(cand.rawIndex + 1, cand.rawIndex + 4);
+        if (isPhrasalVerbUse(result.lemma, following)) continue;
+        candidates.push({
+          node: item.node,
+          token,
+          result,
+          priority: result.level === undefined ? -1 : LEVEL_RANK[result.level],
+        });
       }
-      if (matches.length > 0) planned.push({ node: item.node, matches, sentences });
+    }
+    candidates.sort((a, b) => b.priority - a.priority);
+
+    const selected = new Map<Text, { matches: GlossMatch[]; sentences: Array<string | null> }>();
+    for (const candidate of candidates) {
+      if (budget <= 0 || !this.#density.canAnnotate()) break;
+      if (!repeat.allows(candidate.result.lemma)) continue;
+      repeat.note(candidate.result.lemma);
+      this.#density.noteGloss();
+      budget -= 1;
+      let group = selected.get(candidate.node);
+      if (!group) {
+        group = { matches: [], sentences: [] };
+        selected.set(candidate.node, group);
+      }
+      group.matches.push({ token: candidate.token, result: candidate.result });
+      group.sentences.push(blockIndex.sentenceFor(candidate.node, candidate.token.start));
     }
 
     // 阶段二：渲染。词典义立刻上屏，不等模型。
-    const candidates: SenseCandidate[] = [];
-    for (const item of planned) {
-      this.#deps.renderer.renderNode(item.node, item.matches, {
+    const candidatesForSense: SenseCandidate[] = [];
+    for (const [node, group] of selected) {
+      this.#deps.renderer.renderNode(node, group.matches, {
         showPos: settings.showPos,
         style: settings.glossStyle,
         onGloss: (gloss) => {
-          const sentence = item.sentences[gloss.matchIndex];
+          const sentence = group.sentences[gloss.matchIndex];
           if (typeof sentence !== 'string' || sentence === '') return;
-          candidates.push({ id: String(gloss.id), sentence, word: gloss.lemma });
+          candidatesForSense.push({ id: String(gloss.id), sentence, word: gloss.lemma });
         },
       });
     }
 
     // 阶段三：语境义。异步、不 await——否则每批都要等模型，整页标注会被拖死。
-    this.#requestSenses(candidates);
+    this.#requestSenses(candidatesForSense);
+  }
+
+  #syncDensity(per100: number): void {
+    if (this.#densityPer100 === per100) return;
+    this.#densityPer100 = per100;
+    this.#density = new DensityGovernor(per100);
   }
 
   /**

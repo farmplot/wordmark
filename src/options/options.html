@@ -81,6 +81,14 @@
 
         <label class="field">
           <span class="field-main">
+            <span class="field-label">标注密度</span>
+            <span class="field-hint">每 100 个词最多标注多少处（默认 4，语料侧目标为 3–5）。调低页面更干净。</span>
+          </span>
+          <input type="number" id="densityPer100" min="1" max="100" step="1" />
+        </label>
+
+        <label class="field">
+          <span class="field-main">
             <span class="field-label">单页释义上限</span>
             <span class="field-hint">超过上限后停止标注，避免超长页面卡顿。</span>
           </span>
@@ -194,7 +202,7 @@
           <span class="field-main">
             <span class="field-label">启用语境义挑选</span>
             <span class="field-hint">
-              需要先在本机跑起打分服务（<code>prototype/mt-align/xenc/serve.py</code>）。
+              需要先在本机跑起打分服务（<code>tools/sense-server/</code>）。
               服务不可用时页面照常显示词典义，不会有任何报错。
             </span>
           </span>

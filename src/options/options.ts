@@ -6,12 +6,12 @@
  * 表单绑定用一张声明表驱动，避免十几份重复的事件处理代码。
  */
 
-import dictJson from '../data/dict.zh.json';
+import dictStats from '../data/dict-stats.json';
 import { sendRequest, type StateSnapshot } from '../core/messages.js';
 import { DEFAULT_SETTINGS, isLocalEndpointHost, sanitizeSettings, type Settings } from '../core/settings.js';
-import { LEVELS, type DictEntry } from '../core/types.js';
+import { LEVELS } from '../core/types.js';
 
-const DICT = dictJson as unknown as DictEntry[];
+const STATS = dictStats as { total: number; byLevel: Record<string, number> };
 
 interface Binding {
   id: string;
@@ -45,6 +45,12 @@ const BINDINGS: Binding[] = [
     kind: 'number',
     read: (s) => s.minWordLength,
     patch: (v) => ({ minWordLength: Number(v) }),
+  },
+  {
+    id: 'densityPer100',
+    kind: 'number',
+    read: (s) => s.densityPer100,
+    patch: (v) => ({ densityPer100: Number(v) }),
   },
   {
     id: 'maxGlossesPerPage',
@@ -234,10 +240,9 @@ function renderChips(containerId: string, countId: string, values: readonly stri
 }
 
 function renderDictStats(): void {
-  $('dict-total').textContent = String(DICT.length);
+  $('dict-total').textContent = String(STATS.total);
   for (const level of LEVELS) {
-    const count = DICT.filter((entry) => entry.level === level).length;
-    $(`dict-${level}`).textContent = String(count);
+    $(`dict-${level}`).textContent = String(STATS.byLevel[level] ?? 0);
   }
 }
 
