@@ -44,9 +44,19 @@ python prototype/mt-align/xenc/shrink_adapter.py /tmp/scorer.safetensors tools/s
 
 ## 义项表
 
-服务端读 `data/senses/cet4.json`（2,602 词 / 11,421 条义项），这是源数据、随仓库入库。
+服务端读 `data/senses/cet4.json`（3,039 词 / 11,916 条义项），这是源数据、随仓库入库。
 它不进扩展包，所以更新义项表不用重新发版。词不在表里或只有一个义项时返回 `index: -1`，
 扩展保持词典义——这是常态，不是错误。
+
+表由两段合成：
+
+1. **CET-4 档（2,602 词）**——TypeWords 的 `CET4_T.json`，`npm run import:senses`。
+2. **人工分片缺口（437 词）**——`data/parts/` 里没有多义项条目的词（map.md「Not yet specified」
+   那批），从 [ECDICT](https://github.com/skywind3000/ECDICT)（MIT）的 `translation` 按词性
+   分行拆义项，`npm run import:senses:ecdict`。这一步只补空，不改已有条目。
+
+两条命令都需要各自的外部数据在 `.tmp-ref/` 下（TypeWords clone / ECDICT 的 `stardict.db`），
+产物已入库，`git clone` 即可重建。
 
 ## 起服务
 

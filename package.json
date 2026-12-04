@@ -26,6 +26,7 @@
     "bench": "node scripts/article-bench.mjs",
     "import:dict": "node scripts/import-typewords.mjs",
     "import:senses": "node scripts/import-senses.mjs",
+    "import:senses:ecdict": "node scripts/import-senses-ecdict.mjs",
     "sense:serve": "python3 tools/sense-server/serve.py --port=8317",
     "sense:selftest": "python3 tools/sense-server/serve.py --self-test",
     "sense:eval": "node scripts/sense-eval.mjs",
