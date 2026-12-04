@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-语境义打分器的**本地推理服务**（把 `score_senses.py` 包成 HTTP）。
+语境义打分器的**本地推理服务**（随扩展交付的自托管伴随服务）。
 
-【原型代码，不是生产实现】
+只支持 Apple Silicon（mlx / mlx-lm）；其它平台不承诺。启动方式见同目录 README.md。
 
 产品里 content script 拿到一个句子里的生词后，把它与词典的 K 个义项发到这里，
 拿回「哪个义项最合语境」，再异步替换掉原来那条字典义。
@@ -24,10 +24,10 @@
 ## 用法
 
   # 起服务（默认 127.0.0.1:8317）
-  python prototype/mt-align/xenc/serve.py [--adapter=PATH] [--senses=PATH] [--port=8317]
+  python tools/sense-server/serve.py [--adapter=PATH] [--senses=PATH] [--port=8317]
 
   # 自检：不起 HTTP，直接跑内置样例
-  python prototype/mt-align/xenc/serve.py --self-test
+  python tools/sense-server/serve.py --self-test
 
 请求：
   POST /select
@@ -35,8 +35,10 @@
   # senses 可省略：省略时按 word 查服务端的义项表（推荐，扩展就不必打包 229K 的义项数据）
   # 也可以显式带上 senses 覆盖服务端表，便于调试。
 响应：
-  {"results": [{"id": "s1", "index": 4, "selected": "驱动力/推动力", "senses": [...], "scores": [...], "ms": 41.2}]}
+  {"protocolVersion": 1, "results": [{"id": "s1", "index": 4, "selected": "驱动力/推动力", "senses": [...], "scores": [...], "ms": 41.2}]}
   没有可选项时 `index` 为 -1、`reason` 说明原因（词不在表里 / 只有 1 个义项），调用方应保持原释义不动。
+  `protocolVersion` 与扩展侧 core/sense-selector.ts 的 SENSE_PROTOCOL_VERSION 对齐，
+  对不上时扩展会把整批当作没拿到，静默保持词典义。
 """
 
 import json
@@ -48,9 +50,12 @@ import mlx.core as mx
 import mlx.nn as nn
 from mlx.utils import tree_unflatten
 
-MODEL_ID = "mlx-community/Qwen2.5-0.5B-Instruct-bf16"
-DEFAULT_ADAPTER = "prototype/mt-align/xenc/adapter.safetensors"
+MODEL_ID = "mlx-community/Qwen3-0.6B-bf16"
+# 版本化的适配器：只认这一份，避免「71.6%」对应不上确定产物。
+ADAPTER_ID = "xenc-lora-v2-20261204-qwen3"
+DEFAULT_ADAPTER = "tools/sense-server/adapter-v2.safetensors"
 DEFAULT_SENSES = "data/senses/cet4.json"
+PROTOCOL_VERSION = 1
 LORA_LAYERS = 8
 MAX_TOKENS = 160
 # 单次请求最多处理多少个决策点：防止一个超大请求把内存打满
@@ -75,7 +80,7 @@ class Scorer(nn.Module):
 class SenseScorer:
     """加载一次、常驻；`select()` 是唯一的对外能力。"""
 
-    def __init__(self, adapter: str = DEFAULT_ADAPTER, senses_path: str = DEFAULT_SENSES):
+    def __init__(self, adapter: str = DEFAULT_ADAPTER, senses_path: str = DEFAULT_SENSES, model_id: str = MODEL_ID):
         from mlx_lm import load
         from mlx_lm.tuner.utils import linear_to_lora_layers
 
@@ -86,7 +91,7 @@ class SenseScorer:
         # 只留真正有多义项的词：单义项的词调用方不该发过来，发来了也没得选
         self.senses_table = {word: list(items) for word, items in table.items() if len(items) >= 2}
 
-        model, tokenizer = load(MODEL_ID)
+        model, tokenizer = load(model_id)
         model.freeze()
         linear_to_lora_layers(model.model, LORA_LAYERS, {"rank": 8, "scale": 20.0, "dropout": 0.0})
         probe = tokenizer.encode(build_text("x", "x", "x"))[:8]
@@ -144,6 +149,8 @@ def build_app(state: SenseScorer):
     def health():
         return {
             "ok": True,
+            "protocolVersion": PROTOCOL_VERSION,
+            "adapterId": ADAPTER_ID,
             "model": MODEL_ID,
             "adapter": state.adapter,
             "senses": state.senses_path,
@@ -174,7 +181,7 @@ def build_app(state: SenseScorer):
                     "ms": round(1000 * (time.time() - started), 1),
                 }
             )
-        return {"results": results}
+        return {"protocolVersion": PROTOCOL_VERSION, "results": results}
 
     return app
 
@@ -195,8 +202,8 @@ SELF_TEST = [
 ]
 
 
-def self_test(adapter: str, senses_path: str) -> int:
-    scorer = SenseScorer(adapter, senses_path)
+def self_test(adapter: str, senses_path: str, model_id: str = MODEL_ID) -> int:
+    scorer = SenseScorer(adapter, senses_path, model_id)
     failed = 0
     for sentence, word, senses, expected in SELF_TEST:
         started = time.time()
@@ -223,15 +230,16 @@ def main() -> int:
     flags = {a.split("=", 1)[0]: a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--") and "=" in a}
     adapter = flags.get("--adapter", DEFAULT_ADAPTER)
     senses_path = flags.get("--senses", DEFAULT_SENSES)
+    model_id = flags.get("--model", MODEL_ID)
     if "--self-test" in sys.argv:
-        return self_test(adapter, senses_path)
+        return self_test(adapter, senses_path, model_id)
 
     import uvicorn
 
     host = flags.get("--host", "127.0.0.1")
     port = int(flags.get("--port", "8317"))
-    print(f"加载打分器（适配器 {adapter}）…", flush=True)
-    state = SenseScorer(adapter, senses_path)
+    print(f"加载打分器（适配器 {adapter}，模型 {model_id}）…", flush=True)
+    state = SenseScorer(adapter, senses_path, model_id)
     print(f"义项表 {senses_path}：{len(state.senses_table)} 个多义词", flush=True)
     print(f"就绪：http://{host}:{port}   POST /select   GET /health", flush=True)
     uvicorn.run(build_app(state), host=host, port=port, log_level="warning")
