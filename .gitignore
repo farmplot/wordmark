@@ -14,6 +14,7 @@ wordmark-v*.zip
 .tmp-shots/
 .tmp-probe/
 .tmp-probe/teacher-key
+.scratch/
 .venv-sense/
 
 # 原型权重/训练产物：大二进制不进仓库（见 docs/adr/0001 与 spec #17）
