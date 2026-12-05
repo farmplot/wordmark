@@ -76,7 +76,7 @@ describe('AnnotationPipeline 端到端', () => {
   it('给正文里的生词就地插入中文释义', async () => {
     const ctx = await run('<p>The ubiquitous idea frightens children.</p>');
     expect(document.body.textContent).toBe(
-      'The ubiquitous（无处不在的） idea frightens children（孩子）.',
+      'The ubiquitous无处不在的 idea frightens children孩子.',
     );
     expect(ctx.renderer.count).toBe(2);
     expect(ctx.renderer.uniqueCount).toBe(2);
@@ -84,8 +84,8 @@ describe('AnnotationPipeline 端到端', () => {
 
   it('跨多个段落与行内标签都能标注', async () => {
     await run('<p>An <b>ubiquitous</b> signal.</p><p>Please scrutinise it.</p>');
-    expect(document.body.textContent).toContain('ubiquitous（无处不在的）');
-    expect(document.body.textContent).toContain('scrutinise（审查）');
+    expect(document.body.textContent).toContain('ubiquitous无处不在的');
+    expect(document.body.textContent).toContain('scrutinise审查');
   });
 
   it('不碰代码块、输入框与可编辑区', async () => {
@@ -102,7 +102,7 @@ describe('AnnotationPipeline 端到端', () => {
     const ctx = await run('<p>children are ubiquitous</p>', { annotateFrom: 'gre' });
     // children 是 cet4，被阈值挡掉；ubiquitous 是 gre，保留
     expect(ctx.renderer.count).toBe(1);
-    expect(document.body.textContent).toContain('ubiquitous（无处不在的）');
+    expect(document.body.textContent).toContain('ubiquitous无处不在的');
     expect(document.body.textContent).toContain('children are');
   });
 
@@ -112,8 +112,8 @@ describe('AnnotationPipeline 端到端', () => {
     ctx.knownWords.add('ubiquitous');
     await ctx.pipeline.processNodes(ctx.walker.collect(document.body));
     expect(ctx.renderer.count).toBe(1);
-    expect(document.body.textContent).not.toContain('（无处不在的）');
-    expect(document.body.textContent).toContain('children（孩子）');
+    expect(document.body.textContent).not.toContain('无处不在的');
+    expect(document.body.textContent).toContain('children孩子');
   });
 
   it('repeatMode=first：同页同一个词只标一次', async () => {
@@ -168,7 +168,7 @@ describe('AnnotationPipeline 端到端', () => {
 
     await ctx.rescan();
     expect(ctx.renderer.count).toBe(first);
-    expect(document.body.textContent).toContain('ubiquitous（无处不在的）');
+    expect(document.body.textContent).toContain('ubiquitous无处不在的');
 
     // 再来一次，确保不会逐次衰减
     await ctx.rescan();
@@ -245,8 +245,8 @@ describe('AnnotationPipeline 端到端', () => {
     const body = `${'<b>child</b> '.repeat(9)}ubiquitous ${'<i>child</i> '.repeat(10)}`;
     const ctx = await run(`<p>${body}</p>`, { densityPer100: 5, repeatMode: 'all' });
     expect(ctx.renderer.count).toBe(1);
-    expect(document.body.textContent).toContain('ubiquitous（无处不在的）');
-    expect(document.body.textContent).not.toContain('（孩子）');
+    expect(document.body.textContent).toContain('ubiquitous无处不在的');
+    expect(document.body.textContent).not.toContain('孩子');
   });
 
   it('短语动词里的头词不单独标注', async () => {
@@ -257,6 +257,6 @@ describe('AnnotationPipeline 端到端', () => {
   it('头词后没有小品词时照常标注', async () => {
     const ctx = await run('<p>the figure was very large</p>');
     expect(ctx.renderer.count).toBe(1);
-    expect(document.body.textContent).toContain('figure（数字）');
+    expect(document.body.textContent).toContain('figure数字');
   });
 });

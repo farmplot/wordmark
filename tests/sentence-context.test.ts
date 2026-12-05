@@ -74,7 +74,7 @@ describe('取词所在的句子（DOM 版）', () => {
     document.body.innerHTML = '<p>The ubiquitous idea spreads widely across teams.</p>';
     const node = document.body.querySelector('p')!.firstChild as Text;
 
-    // 先渲染一次，让段文本变成「The ubiquitous（无处不在的） idea spreads…」
+    // 先渲染一次，让段文本变成「The ubiquitous无处不在的 idea spreads…」
     const renderer = new GlossRenderer();
     renderer.renderNode(
       node,
@@ -86,7 +86,7 @@ describe('取词所在的句子（DOM 版）', () => {
       ],
       { showPos: false, style: 'subtle' },
     );
-    expect(document.body.textContent).toContain('（无处不在的）');
+    expect(document.body.textContent).toContain('无处不在的');
 
     // 再找 idea 所在的文本节点（渲染后它是个新的文本节点）
     const ideaNode = textNodeIn(document.body.innerHTML, 'idea spreads');

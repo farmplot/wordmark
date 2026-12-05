@@ -7,7 +7,7 @@
 
 ```
 Field notes show ephemeral patterns across biodiversity hotspots.
-Field notes show ephemeral（转瞬即逝的） patterns across biodiversity（生物多样性） hotspots.
+Field notes show ephemeral<span>转瞬即逝的</span> patterns across biodiversity<span>生物多样性</span> hotspots.
 ```
 
 * 原文一个字符都不改，只在词后追加释义；关掉开关即可完整还原。

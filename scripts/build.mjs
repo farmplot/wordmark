@@ -70,7 +70,11 @@ function buildOptions(entry) {
     minify,
     sourcemap: minify ? false : 'linked',
     logLevel: 'warning',
-    define: { 'process.env.NODE_ENV': JSON.stringify(minify ? 'production' : 'development') },
+    define: {
+      'process.env.NODE_ENV': JSON.stringify(minify ? 'production' : 'development'),
+      // 语境义开关的默认值：开发构建（含 watch）默认开，生产构建默认关（ADR 0001）。
+      __WORDMARK_DEV_SENSE_DEFAULT__: minify ? 'false' : 'true',
+    },
   };
 }
 

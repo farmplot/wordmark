@@ -34,7 +34,11 @@ export interface OnlineSettings {
  * 但既然会把句子发到 `endpoint`，就仍然默认关闭，由用户显式打开。
  */
 export interface SenseSettings {
-  /** 默认关闭。开启后会把**整句**发送到 endpoint。 */
+  /**
+   * 开启后会把**整句**发送到 endpoint。
+   * 默认值由构建注入：生产构建默认关，开发构建（非 minify）默认开——
+   * 服务是本机自托管，开发时要能直接看到模型效果。
+   */
   enabled: boolean;
   /** 本机打分服务地址，形如 `http://127.0.0.1:8317`。 */
   endpoint: string;
@@ -69,6 +73,15 @@ export interface Settings {
   blockedHosts: string[];
 }
 
+/**
+ * 语境义开关的构建期默认值。
+ *
+ * `scripts/build.mjs` 在非 minify（开发）构建里注入 `true`，生产构建与测试环境注入 `false`。
+ * 见 ADR 0001：对外发布的产品默认仍是关闭，由用户显式开启。
+ */
+declare const __WORDMARK_DEV_SENSE_DEFAULT__: boolean | undefined;
+const DEV_SENSE_DEFAULT = __WORDMARK_DEV_SENSE_DEFAULT__ === true;
+
 export const STORAGE_KEYS = {
   settings: 'wordmark:settings',
   knownWords: 'wordmark:knownWords',
@@ -95,7 +108,7 @@ export const DEFAULT_SETTINGS: Settings = {
     maxRequestsPerMinute: 20,
   },
   sense: {
-    enabled: false,
+    enabled: DEV_SENSE_DEFAULT,
     endpoint: 'http://127.0.0.1:8317',
     // 单批 32 题、服务端约 61ms/题 → 约 2 秒；留 50% 余量
     timeoutMs: 3000,

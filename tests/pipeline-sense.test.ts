@@ -98,7 +98,7 @@ describe('流水线的语境义回填', () => {
 
     expect(calls).toHaveLength(1);
     await settle();
-    expect(document.body.textContent).toBe('The engine（驱动力/推动力） drives great work forward.');
+    expect(document.body.textContent).toBe('The engine驱动力/推动力 drives great work forward.');
     expect(ctx.renderer.count).toBe(1);
   });
 
@@ -130,7 +130,7 @@ describe('流水线的语境义回填', () => {
     const { picker } = recordingPicker({}); // 什么都不选
     await run('<p>The engine drives great work forward.</p>', { sense: picker });
     await settle();
-    expect(document.body.textContent).toBe('The engine（发动机） drives great work forward.');
+    expect(document.body.textContent).toBe('The engine发动机 drives great work forward.');
   });
 
   it('设置关闭时完全不调用挑选器', async () => {
@@ -141,12 +141,12 @@ describe('流水线的语境义回填', () => {
     });
     await settle();
     expect(pick).not.toHaveBeenCalled();
-    expect(document.body.textContent).toContain('（发动机）');
+    expect(document.body.textContent).toContain('发动机');
   });
 
   it('没注入挑选器时行为与以前完全一致', async () => {
     await run('<p>The engine drives great work forward.</p>');
-    expect(document.body.textContent).toBe('The engine（发动机） drives great work forward.');
+    expect(document.body.textContent).toBe('The engine发动机 drives great work forward.');
   });
 
   it('挑选器抛错时被吞掉，不会冒泡到整页标注', async () => {
@@ -157,7 +157,7 @@ describe('流水线的语境义回填', () => {
     };
     await expect(run('<p>The engine drives great work forward.</p>', { sense: picker })).resolves.toBeTruthy();
     await settle();
-    expect(document.body.textContent).toContain('（发动机）');
+    expect(document.body.textContent).toContain('发动机');
   });
 
   it('processNodes 不等待模型：慢挑选器不阻塞渲染', async () => {
@@ -173,7 +173,7 @@ describe('流水线的语境义回填', () => {
     };
     const ctx = await run('<p>The engine drives great work forward.</p>', { sense: picker });
     // 挑选还挂着，但渲染已经完成、processNodes 已经返回
-    expect(document.body.textContent).toContain('（发动机）');
+    expect(document.body.textContent).toContain('发动机');
     expect(ctx.pipeline.busy).toBe(false);
     gate.release?.();
     await settle();
@@ -228,7 +228,7 @@ describe('流水线的语境义回填', () => {
     });
     await settle();
     expect(document.body.textContent).toBe(
-      'The engine（发动机/引擎） is here. Another engine（驱动力/推动力） is there.',
+      'The engine发动机/引擎 is here. Another engine驱动力/推动力 is there.',
     );
   });
 
@@ -237,6 +237,6 @@ describe('流水线的语境义回填', () => {
     await run('<p>The engine is here. Another engine is there.</p>', { sense: picker });
     await settle();
     expect(calls.flat()).toHaveLength(1);
-    expect(document.body.textContent).toBe('The engine（驱动力） is here. Another engine is there.');
+    expect(document.body.textContent).toBe('The engine驱动力 is here. Another engine is there.');
   });
 });

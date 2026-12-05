@@ -22,16 +22,16 @@ function textNodeOf(html: string): Text {
 }
 
 describe('formatGloss', () => {
-  it('默认只输出括号释义', () => {
-    expect(formatGloss(result('child', '孩子'), false)).toBe('（孩子）');
+  it('默认只输出释义本身，不带括号', () => {
+    expect(formatGloss(result('child', '孩子'), false)).toBe('孩子');
   });
 
   it('开启词性后带上词性', () => {
-    expect(formatGloss(result('child', '孩子', { pos: 'n.' }), true)).toBe('（n.孩子）');
+    expect(formatGloss(result('child', '孩子', { pos: 'n.' }), true)).toBe('n.孩子');
   });
 
   it('没有词性信息时不产生空标记', () => {
-    expect(formatGloss(result('child', '孩子'), true)).toBe('（孩子）');
+    expect(formatGloss(result('child', '孩子'), true)).toBe('孩子');
   });
 });
 
@@ -51,7 +51,7 @@ describe('GlossRenderer', () => {
       options,
     );
     expect(count).toBe(1);
-    expect(document.body.textContent).toBe('The ubiquitous（无处不在的） idea spreads.');
+    expect(document.body.textContent).toBe('The ubiquitous无处不在的 idea spreads.');
     expect(renderer.count).toBe(1);
     expect(renderer.uniqueCount).toBe(1);
   });
@@ -66,7 +66,7 @@ describe('GlossRenderer', () => {
       ],
       options,
     );
-    expect(document.body.textContent).toBe('alpha（甲） beta gamma（丙）');
+    expect(document.body.textContent).toBe('alpha甲 beta gamma丙');
     expect(renderer.count).toBe(2);
   });
 
@@ -93,7 +93,7 @@ describe('GlossRenderer', () => {
       ],
       options,
     );
-    expect(document.body.textContent).toBe('abcd（甲）ef');
+    expect(document.body.textContent).toBe('abcd甲ef');
     expect(renderer.count).toBe(1);
   });
 
@@ -126,7 +126,7 @@ describe('GlossRenderer', () => {
       options,
     );
     expect(renderer.removeLemma('alpha')).toBe(1);
-    expect(document.body.textContent).toBe('alpha beta（乙）');
+    expect(document.body.textContent).toBe('alpha beta乙');
     expect(renderer.count).toBe(1);
     expect(renderer.removeLemma('missing')).toBe(0);
   });
@@ -215,7 +215,7 @@ describe('按处更新释义（语境义回填）', () => {
     expect(ids).toHaveLength(2);
     expect(renderer.updateGlossText(ids[0]!, '发动机/引擎')).toBe(true);
     expect(renderer.updateGlossText(ids[1]!, '驱动力/推动力')).toBe(true);
-    expect(document.body.textContent).toBe('engine（发动机/引擎） runs. engine（驱动力/推动力） drives.');
+    expect(document.body.textContent).toBe('engine发动机/引擎 runs. engine驱动力/推动力 drives.');
   });
 
   it('更新时保留词性前缀', () => {
@@ -226,9 +226,9 @@ describe('按处更新释义（语境义回填）', () => {
       [{ token: { text: 'engine', start: 0, end: 6 }, result: result('engine', '发动机', { pos: 'n.' }) }],
       { showPos: true, style: 'subtle', onGloss: (gloss) => ids.push(gloss.id) },
     );
-    expect(document.body.textContent).toBe('engine（n.发动机）');
+    expect(document.body.textContent).toBe('enginen.发动机');
     renderer.updateGlossText(ids[0]!, '驱动力/推动力');
-    expect(document.body.textContent).toBe('engine（n.驱动力/推动力）');
+    expect(document.body.textContent).toBe('enginen.驱动力/推动力');
   });
 
   it('未知 id 返回 false，不抛错', () => {
@@ -260,7 +260,7 @@ describe('按处更新释义（语境义回填）', () => {
     expect(renderer.updateGlossText(ids[0]!, '乙')).toBe(false);
   });
 
-  it('glossTextOf 能读回当前释义（去掉括号与词性）', () => {
+  it('glossTextOf 能读回当前释义（去掉词性前缀）', () => {
     const node = textNodeOf('<p>engine</p>');
     const ids: number[] = [];
     renderer.renderNode(

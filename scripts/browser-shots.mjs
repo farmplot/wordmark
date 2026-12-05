@@ -12,7 +12,9 @@
  *
  * 用法：
  *   node scripts/browser-shots.mjs [--article=<缓存的 html 文件名>] [--keep-open]
+ *                                  [--wait-sense=<毫秒>]
  *
+ * `--wait-sense` 会等异步的语境义回填（本机打分器一页要几十秒）再截图。
  * 产物：.tmp-shots/*.png，以及 stdout 上的断言结果。
  */
 
@@ -42,6 +44,9 @@ const args = process.argv.slice(2);
 const keepOpen = args.includes('--keep-open');
 const articleFlag = args.find((arg) => arg.startsWith('--article='));
 const ARTICLE_FILE = articleFlag ? articleFlag.split('=')[1] : null;
+// 语境义是异步回填（300 题约几十秒），默认截图不等模型；加这个开关再截就能拍到模型义项。
+const waitSenseFlag = args.find((arg) => arg.startsWith('--wait-sense='));
+const WAIT_SENSE_MS = waitSenseFlag ? Number(waitSenseFlag.split('=')[1]) : 0;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -371,6 +376,26 @@ async function shootArticle(cdp, url, consoleErrors) {
 
   await cdp.waitFor(`${GLOSS_COUNT} > 0`, { label: '出现第一个释义' });
   await sleep(1200); // 等这一页的批次跑完
+
+  if (WAIT_SENSE_MS > 0) {
+    // 释义文本变了就说明语境义已回填；没起服务/全被挑成原义项时到点即止，不阻塞截图。
+    const SENSE_SNAPSHOT = `[...document.querySelectorAll('.wordmark-def')].map((d) => d.textContent).join('\u0000')`;
+    const before = await cdp.evaluate(SENSE_SNAPSHOT);
+    const deadline = Date.now() + WAIT_SENSE_MS;
+    let last = String(before ?? '').split('\u0000');
+    let changed = 0;
+    let stable = 0;
+    while (Date.now() < deadline) {
+      await sleep(1000);
+      const current = String(await cdp.evaluate(SENSE_SNAPSHOT) ?? '').split('\u0000');
+      const delta = current.filter((text, i) => text !== last[i]).length;
+      last = current;
+      changed += delta;
+      stable = delta === 0 ? stable + 1 : 0;
+      if (changed > 0 && stable >= 3) break;
+    }
+    console.log(`     语境义回填：${changed} 处释义变化（最多等 ${WAIT_SENSE_MS / 1000}s）`);
+  }
 
   const stats = await cdp.evaluate(`(() => {
     const marks = [...document.querySelectorAll('[data-wordmark-lemma]')];

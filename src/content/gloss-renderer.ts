@@ -48,7 +48,7 @@ export interface RenderOptions {
 interface GlossRecord {
   wrapper: HTMLElement;
   def: HTMLElement;
-  /** 保留词性：更新语境义时仍要按原样拼 `（n.xxx）`。 */
+  /** 保留词性：更新语境义时仍要按原样拼 `n.xxx`（无括号，与原词靠样式留白）。 */
   pos: string;
 }
 
@@ -160,18 +160,17 @@ export class GlossRenderer {
       this.#byId.delete(id);
       return false;
     }
-    record.def.textContent = `（${record.pos}${gloss}）`;
+    record.def.textContent = formatGlossText(record.pos, gloss);
     return true;
   }
 
-  /** 取某处标注当前的释义文本（不含括号与词性前缀），主要给测试与调试用。 */
+  /** 取某处标注当前的释义文本（不含词性前缀），主要给测试与调试用。 */
   glossTextOf(id: number): string | null {
     const record = this.#byId.get(id);
     if (!record) return null;
     const text = record.def.textContent ?? '';
-    const inner = text.replace(/^（/, '').replace(/）$/, '');
     // 精确去掉前缀，而不是 replace（释义里可能恰好含有词性字样）
-    return record.pos !== '' && inner.startsWith(record.pos) ? inner.slice(record.pos.length) : inner;
+    return record.pos !== '' && text.startsWith(record.pos) ? text.slice(record.pos.length) : text;
   }
 
   /** 移除某个词元的全部标注（用户点「我认识」时用）。 */
@@ -237,8 +236,12 @@ export class GlossRenderer {
   }
 }
 
-/** 释义文案：`（n.孩子）` 或 `（孩子）`。 */
+/** 释义文案：`n.孩子` 或 `孩子`，与原词之间靠样式留白。 */
 export function formatGloss(result: LookupResult, showPos: boolean): string {
-  const pos = showPos && result.pos ? result.pos.trim() : '';
-  return `（${pos}${result.gloss}）`;
+  return formatGlossText(showPos && result.pos ? result.pos.trim() : '', result.gloss);
+}
+
+/** 释义正文：`n.孩子` 或 `孩子`，与原词之间靠样式留白。 */
+function formatGlossText(pos: string, gloss: string): string {
+  return `${pos}${gloss}`;
 }

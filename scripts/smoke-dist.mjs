@@ -83,7 +83,7 @@ async function main() {
   );
   check(
     '原始英文词保留在正文里',
-    document.body.textContent.includes('ephemeral（转瞬即逝的）'),
+    document.body.textContent.includes('ephemeral转瞬即逝的'),
     '',
   );
   check('根节点挂上启用标记', document.documentElement.classList.contains('wordmark-active'));
