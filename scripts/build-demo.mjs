@@ -44,7 +44,7 @@ async function render(page, contentScript, template, css) {
   const store = {
     'wordmark:settings': {
       annotateFrom: level,
-      showPos: true,
+      showPos: false,
       glossStyle: 'underline',
       densityPer100: 100,
       maxGlossesPerPage: 5000,
