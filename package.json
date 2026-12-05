@@ -24,6 +24,8 @@
     "verify:browser": "node scripts/browser-shots.mjs",
     "try": "node scripts/try-article.mjs",
     "bench": "node scripts/article-bench.mjs",
+    "demo": "npm run build:prod && node scripts/build-demo.mjs",
+    "demo:senses": "npm run build:prod && node scripts/build-demo.mjs --senses",
     "import:dict": "node scripts/import-typewords.mjs",
     "import:senses": "node scripts/import-senses.mjs",
     "import:senses:ecdict": "node scripts/import-senses-ecdict.mjs",
