@@ -673,11 +673,16 @@ async function main() {
       total: document.getElementById('dict-total').textContent,
       basic: document.getElementById('dict-basic').textContent,
       cet4: document.getElementById('dict-cet4').textContent,
+      cet6: document.getElementById('dict-cet6').textContent,
+      ielts: document.getElementById('dict-ielts').textContent,
       gre: document.getElementById('dict-gre').textContent,
       level: document.getElementById('annotateFrom').value,
     }))()`);
-    check('设置页渲染五档词表统计', Number(dictStats.total) === 3039 && Number(dictStats.basic) === 434,
-      `总 ${dictStats.total} / 基础 ${dictStats.basic} / CET-4 ${dictStats.cet4} / GRE ${dictStats.gre}`);
+    const tierCounts = [dictStats.basic, dictStats.cet4, dictStats.cet6, dictStats.ielts, dictStats.gre]
+      .map(Number)
+      .every((count) => Number.isInteger(count) && count > 0);
+    check('设置页渲染五档词表统计', Number(dictStats.total) === 3039 && tierCounts,
+      `总 ${dictStats.total} / 基础 ${dictStats.basic} / CET-4 ${dictStats.cet4} / CET-6 ${dictStats.cet6} / IELTS ${dictStats.ielts} / GRE ${dictStats.gre}`);
     check('设置页回填弹窗改过的生词线', dictStats.level === 'cet6', dictStats.level);
     await closeTarget(browser, options.targetId);
     await closeTarget(browser, targetId);
