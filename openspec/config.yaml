@@ -1,0 +1,32 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+context: |
+  Chrome MV3 扩展 wordmark：把网页英文生词就地标注为「英文原词 + 中文释义」。
+  域词汇见 CONTEXT.md（释义/标注/语境义/义项等有严格用词，避免禁用同义词）；
+  架构决策见 docs/adr/。工件一律用中文撰写。
+  隐私硬约束（ADR 0001）：语境义功能生产构建默认关闭，端点只允许本机/局域网；
+  任何 spec/task 不得引入与此冲突的默认值。
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
