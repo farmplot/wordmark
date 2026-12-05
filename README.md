@@ -463,9 +463,9 @@ npm run verify:browser -- --article=<缓存文章文件名>
 * 不进入 shadow DOM（Web Component 站点会有遗漏）。
 * 在线接口是机翻质量，长释义会被截断到 24 字；只保证「不影响本地标注」。
 * 语境义只支持 Apple Silicon（mlx），且需要用户自己起服务；437 个没有多义项表的词不会被挑选。
-  真浏览器 + 真模型的端到端链路不在 `npm run check` 里。
-* `data/eval/sense-gold.jsonl` 当前是 teacher 标签骨架，**还不是人工盲标集**；
-  在改成人工标注之前，不能拿它宣称绝对准确率或上线门槛。
+  真浏览器 + 真模型的端到端链路不在 `npm run check` 里（`npm run verify:browser -- --wait-sense=<毫秒>` 可拍真链路）。
+* `data/eval/sense-gold.jsonl` 已是 160 条人工盲标集（`goldSource` 全部为 `human`），
+  评测台的 top1 与 95% CI 门槛由此计算；teacher 标签只保留作相对排序对照。
 * service worker 会被浏览器随时回收，限流窗口因此是「尽力而为」的。
 
 ## Roadmap
